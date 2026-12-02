@@ -125,8 +125,8 @@ class ProjeOlusturucuGUI:
         self.root = root
         self.iskeletler = iskeletler
         self.root.title("Proje İskeleti Oluşturucu")
-        self.root.geometry("580x450")
-        self.root.resizable(False, False)
+        self.root.resizable(True, True)
+        self.root.minsize(560, 460)
 
         ana_cerceve = ttk.Frame(root, padding="20")
         ana_cerceve.pack(fill=tk.BOTH, expand=True)
@@ -157,10 +157,10 @@ class ProjeOlusturucuGUI:
         self.secici.pack(fill=tk.X, pady=(5, 10))
         self.secici.bind("<<ComboboxSelected>>", self.onizleme_guncelle)
 
-        # Önizleme Alanı
+        # Önizleme Alanı (Pencere büyütülünce burası da genişler)
         ttk.Label(ana_cerceve, text="Oluşturulacak Yapı Önizlemesi:", font=("Segoe UI", 9, "bold")).pack(anchor="w")
         self.onizleme_text = tk.Text(ana_cerceve, height=7, font=("Consolas", 9), state="disabled", bg="#f4f4f4")
-        self.onizleme_text.pack(fill=tk.X, pady=(4, 10))
+        self.onizleme_text.pack(fill=tk.BOTH, expand=True, pady=(4, 10))
         self.onizleme_guncelle()
 
         # Alt Butonlar
@@ -192,8 +192,8 @@ class ProjeOlusturucuGUI:
     def sablon_yonetici_penceresi(self):
         pencere = tk.Toplevel(self.root)
         pencere.title("Şablon Ekle veya Düzenle")
-        pencere.geometry("500x460")
-        pencere.resizable(False, False)
+        pencere.resizable(True, True)
+        pencere.minsize(480, 440)
         pencere.grab_set()
 
         cerceve = ttk.Frame(pencere, padding="16")
@@ -212,7 +212,7 @@ class ProjeOlusturucuGUI:
         ttk.Label(cerceve, text="Klasörler (Her satıra bir klasör yolu):", font=("Segoe UI", 9, "bold")).pack(
             anchor="w")
         klasor_text = tk.Text(cerceve, height=5, font=("Consolas", 9))
-        klasor_text.pack(fill=tk.X, pady=(4, 10))
+        klasor_text.pack(fill=tk.BOTH, expand=True, pady=(4, 10))
         klasor_text.insert("1.0", "\n".join(mevcut_veri.get("klasorler", [])))
 
         ttk.Label(
@@ -221,7 +221,7 @@ class ProjeOlusturucuGUI:
             font=("Segoe UI", 9, "bold"),
         ).pack(anchor="w")
         dosya_text = tk.Text(cerceve, height=6, font=("Consolas", 9))
-        dosya_text.pack(fill=tk.X, pady=(4, 12))
+        dosya_text.pack(fill=tk.BOTH, expand=True, pady=(4, 12))
         dosya_text.insert("1.0", "\n".join(mevcut_veri.get("dosyalar", {}).keys()))
 
         def kaydet():
