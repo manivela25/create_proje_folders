@@ -1,253 +1,308 @@
+#!/usr/bin/env python3
 import argparse
 import ctypes
 import json
 import os
 import platform
 import subprocess
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-AYAR_DOSYASI = Path.home() / ".proje_iskeletleri.json"
-
-VARSAYILAN_SABLONLAR = {
-    "Python Uygulama İskeleti": [
-        "src/__init__.py",
-        "src/main.py",
-        "tests/test_main.py",
-        "data/",
-        "docs/",
-        "README.md",
-        ".gitignore",
-        "requirements.txt",
-    ],
-    "Web Projesi (HTML/CSS/JS)": [
-        "index.html",
-        "css/style.css",
-        "js/app.js",
-        "assets/images/",
-        "README.md",
-    ],
-    "Veri Analizi Projesi": [
-        "data/raw/",
-        "data/processed/",
-        "notebooks/",
-        "scripts/analiz.py",
-        "outputs/",
-        "README.md",
-    ],
+# Varsayılan Proje İskeletleri ({proje_adi} etiketi otomatik olarak girilen proje adıyla değişir)
+VARSAYILAN_ISKELETLER = {
+    "Python Uygulama İskeleti": {
+        "klasorler": ["src", "tests", "docs", "data"],
+        "dosyalar": {
+            "README.md": "# {proje_adi}\n\nProje açıklaması buraya gelecek.\n\n## Kurulum\n```bash\npip install -r requirements.txt\n```\n",
+            "requirements.txt": "# Gerekli kütüphaneler\n",
+            ".gitignore": "__pycache__/\n*.py[cod]\n.venv/\nvenv/\n.env\n",
+            "src/__init__.py": "",
+            "src/main.py": '#!/usr/bin/env python3\n\ndef main():\n    print("{proje_adi} başlatıldı!")\n\nif __name__ == "__main__":\n    main()\n',
+            "tests/test_main.py": "def test_ornek():\n    assert True\n"
+        }
+    },
+    "Web Sitesi İskeleti (HTML/CSS/JS)": {
+        "klasorler": ["css", "js", "assets/images"],
+        "dosyalar": {
+            "index.html": '<!DOCTYPE html>\n<html lang="tr">\n<head>\n    <meta charset="UTF-8">\n    <meta name="viewport" content="width=device-width, initial-scale=1.0">\n    <title>{proje_adi}</title>\n    <link rel="stylesheet" href="css/style.css">\n</head>\n<body>\n    <h1>{proje_adi}</h1>\n    <script src="js/app.js"></script>\n</body>\n</html>\n',
+            "css/style.css": "* {\n    margin: 0;\n    padding: 0;\n    box-sizing: border-box;\n}\n\nbody {\n    font-family: system-ui, sans-serif;\n    padding: 2rem;\n}\n",
+            "js/app.js": 'document.addEventListener("DOMContentLoaded", () => {\n    console.log("{proje_adi} hazır!");\n});\n',
+            "README.md": "# {proje_adi}\n\nWeb projesi.\n"
+        }
+    },
+    "Standart İş / Doküman Klasörü": {
+        "klasorler": ["01_Belgeler", "02_Gorseller", "03_Ciktilar", "04_Arsiv"],
+        "dosyalar": {
+            "Notlar.txt": "PROJE: {proje_adi}\n====================\n[ ] Yapılacak 1\n[ ] Yapılacak 2\n"
+        }
+    }
 }
 
-
-def sablonlari_yukle():
-    if not AYAR_DOSYASI.exists():
-        sablonlari_kaydet(VARSAYILAN_SABLONLAR)
-        return VARSAYILAN_SABLONLAR.copy()
-    try:
-        with open(AYAR_DOSYASI, "r", encoding="utf-8") as f:
-            return json.load(f)
-    except Exception:
-        return VARSAYILAN_SABLONLAR.copy()
+AYAR_DOSYASI = Path.home() / ".proje_iskeletleri.json"
 
 
-def sablonlari_kaydet(sablonlar):
-    with open(AYAR_DOSYASI, "w", encoding="utf-8") as f:
-        json.dump(sablonlar, f, ensure_ascii=False, indent=2)
-
-
-def iskelet_olustur(hedef_dizin, proje_adi, sablon_adi, sablonlar):
-    if not proje_adi.strip():
-        raise ValueError("Proje adı boş olamaz.")
-    if sablon_adi not in sablonlar:
-        raise ValueError(f"'{sablon_adi}' adında bir şablon bulunamadı.")
-
-    ana_klasor = Path(hedef_dizin) / proje_adi.strip()
-    ana_klasor.mkdir(parents=True, exist_ok=True)
-
-    for oge in sablonlar[sablon_adi]:
-        temiz_oge = oge.strip()
-        if not temiz_oge:
-            continue
-
-        hedef_yol = ana_klasor / temiz_oge
-        if temiz_oge.endswith("/"):
-            hedef_yol.mkdir(parents=True, exist_ok=True)
-        else:
-            hedef_yol.parent.mkdir(parents=True, exist_ok=True)
-            if not hedef_yol.exists():
-                hedef_yol.touch()
-
-    return ana_klasor
-
-
-def klasoru_ac(yol):
-    sistem = platform.system()
-    if sistem == "Windows":
-        os.startfile(yol)
-    elif sistem == "Darwin":
-        subprocess.Popen(["open", str(yol)])
-    else:
-        subprocess.Popen(["xdg-open", str(yol)])
-
-
-def json_dosyasini_duzenle():
-    if not AYAR_DOSYASI.exists():
-        sablonlari_kaydet(VARSAYILAN_SABLONLAR)
-
-    sistem = platform.system()
-    if sistem == "Windows":
-        subprocess.Popen(["notepad.exe", str(AYAR_DOSYASI)])
-    elif sistem == "Darwin":
-        subprocess.Popen(["open", "-a", "TextEdit", str(AYAR_DOSYASI)])
-    else:
-        subprocess.Popen(["xdg-open", str(AYAR_DOSYASI)])
-
-
-def arayuzu_baslat():
-    # Windows yüksek çözünürlük (DPI) keskinlik ayarı
-    if platform.system() == "Windows":
+def sablonlari_yukle() -> dict:
+    """Kullanıcının özel şablon dosyası varsa onu yükler, yoksa varsayılanı oluşturur."""
+    if AYAR_DOSYASI.exists():
         try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            return json.loads(AYAR_DOSYASI.read_text(encoding="utf-8"))
         except Exception:
-            ctypes.windll.user32.SetProcessDPIAware()
+            pass
+    sablonlari_kaydet(VARSAYILAN_ISKELETLER)
+    return VARSAYILAN_ISKELETLER
 
-    sablonlar = sablonlari_yukle()
 
-    pencere = tk.Tk()
-    pencere.title("Proje İskeleti Oluşturucu")
-    pencere.geometry("540x360")
-    pencere.resizable(False, False)
+def sablonlari_kaydet(iskeletler: dict):
+    AYAR_DOSYASI.write_text(json.dumps(iskeletler, indent=4, ensure_ascii=False), encoding="utf-8")
 
-    ana_cerceve = ttk.Frame(pencere, padding=20)
-    ana_cerceve.pack(fill="both", expand=True)
 
-    # 1. Hedef Klasör Seçimi
-    ttk.Label(ana_cerceve, text="Hedef Klasör:").grid(row=0, column=0, sticky="w", pady=5)
-    dizin_var = tk.StringVar(value=str(Path.home() / "Desktop"))
-    dizin_entry = ttk.Entry(ana_cerceve, textvariable=dizin_var, width=40)
-    dizin_entry.grid(row=1, column=0, sticky="ew", padx=(0, 8))
+def klasoru_ac(yol: Path):
+    sistem = platform.system()
+    try:
+        if sistem == "Windows":
+            os.startfile(yol)
+        elif sistem == "Darwin":
+            subprocess.run(["open", yol])
+        else:
+            subprocess.run(["xdg-open", yol])
+    except Exception:
+        pass
 
-    def klasor_sec():
-        secilen = filedialog.askdirectory(initialdir=dizin_var.get())
+
+def metin_editoru_ile_ac(yol: Path):
+    """JSON dosyasını tarayıcı yerine doğrudan metin düzenleyici (Notepad/TextEdit) ile açar."""
+    sistem = platform.system()
+    try:
+        if sistem == "Windows":
+            subprocess.Popen(["notepad.exe", str(yol)])
+        elif sistem == "Darwin":
+            subprocess.Popen(["open", "-a", "TextEdit", str(yol)])
+        else:
+            subprocess.Popen(["xdg-open", str(yol)])
+    except Exception:
+        klasoru_ac(yol)
+
+
+def proje_olustur(ana_dizin: str, proje_adi: str, iskelet_adi: str, iskeletler: dict) -> Path:
+    proje_adi = proje_adi.strip()
+    if not proje_adi:
+        raise ValueError("Proje adı boş bırakılamaz.")
+
+    yasakli = set('<>:"/\\|?*')
+    if any(c in proje_adi for c in yasakli):
+        raise ValueError(f"Proje adında geçersiz karakter var: {yasakli}")
+
+    hedef_proje = Path(ana_dizin.strip()).expanduser() / proje_adi
+    if hedef_proje.exists() and any(hedef_proje.iterdir()):
+        raise FileExistsError(f"'{proje_adi}' klasörü zaten dolu!")
+
+    sablon = iskeletler.get(iskelet_adi)
+    if not sablon:
+        raise ValueError("Geçersiz proje şablonu seçildi.")
+
+    # 1. Ana proje klasörünü ve alt klasörleri oluştur
+    hedef_proje.mkdir(parents=True, exist_ok=True)
+    for alt_klasor in sablon.get("klasorler", []):
+        (hedef_proje / alt_klasor).mkdir(parents=True, exist_ok=True)
+
+    # 2. Şablondaki tüm dosyaları oluştur ve {proje_adi} etiketini doldur
+    for dosya_yolu, icerik in sablon.get("dosyalar", {}).items():
+        tam_dosya_yolu = hedef_proje / dosya_yolu
+        tam_dosya_yolu.parent.mkdir(parents=True, exist_ok=True)
+        islenmis_icerik = icerik.replace("{proje_adi}", proje_adi)
+        tam_dosya_yolu.write_text(islenmis_icerik, encoding="utf-8")
+
+    return hedef_proje.resolve()
+
+
+# ==========================================
+# GRAFİK ARAYÜZ (GUI)
+# ==========================================
+class ProjeOlusturucuGUI:
+    def __init__(self, root, iskeletler):
+        self.root = root
+        self.iskeletler = iskeletler
+        self.root.title("Proje İskeleti Oluşturucu")
+        self.root.geometry("580x450")
+        self.root.resizable(False, False)
+
+        ana_cerceve = ttk.Frame(root, padding="20")
+        ana_cerceve.pack(fill=tk.BOTH, expand=True)
+
+        # Ana Dizin Seçimi
+        ttk.Label(ana_cerceve, text="Projelerin Bulunduğu Ana Klasör:", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        dizin_cerceve = ttk.Frame(ana_cerceve)
+        dizin_cerceve.pack(fill=tk.X, pady=(5, 12))
+
+        self.dizin_var = tk.StringVar(value=str(Path.home() / "Desktop"))
+        ttk.Entry(dizin_cerceve, textvariable=self.dizin_var).pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(0, 8))
+        ttk.Button(dizin_cerceve, text="Gözat...", command=self.dizin_sec).pack(side=tk.RIGHT)
+
+        # Proje Adı
+        ttk.Label(ana_cerceve, text="Yeni Proje Adı:", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.proje_var = tk.StringVar(value="YeniProjem")
+        ttk.Entry(ana_cerceve, textvariable=self.proje_var).pack(fill=tk.X, pady=(5, 12))
+
+        # İskelet Seçimi
+        ttk.Label(ana_cerceve, text="Proje Tipi / İskeleti:", font=("Segoe UI", 10, "bold")).pack(anchor="w")
+        self.iskelet_var = tk.StringVar(value=list(self.iskeletler.keys())[0])
+        self.secici = ttk.Combobox(
+            ana_cerceve,
+            textvariable=self.iskelet_var,
+            values=list(self.iskeletler.keys()),
+            state="readonly",
+        )
+        self.secici.pack(fill=tk.X, pady=(5, 10))
+        self.secici.bind("<<ComboboxSelected>>", self.onizleme_guncelle)
+
+        # Önizleme Alanı
+        ttk.Label(ana_cerceve, text="Oluşturulacak Yapı Önizlemesi:", font=("Segoe UI", 9, "bold")).pack(anchor="w")
+        self.onizleme_text = tk.Text(ana_cerceve, height=7, font=("Consolas", 9), state="disabled", bg="#f4f4f4")
+        self.onizleme_text.pack(fill=tk.X, pady=(4, 10))
+        self.onizleme_guncelle()
+
+        # Alt Butonlar
+        alt_cerceve = ttk.Frame(ana_cerceve)
+        alt_cerceve.pack(fill=tk.X, pady=(5, 0))
+
+        self.ac_var = tk.BooleanVar(value=True)
+        ttk.Checkbutton(alt_cerceve, text="Oluşturunca aç", variable=self.ac_var).pack(side=tk.LEFT)
+
+        ttk.Button(alt_cerceve, text="JSON Dosyasını Aç", command=self.sablon_dosyasini_ac).pack(side=tk.RIGHT)
+        ttk.Button(alt_cerceve, text="+ Şablon Ekle / Düzenle", command=self.sablon_yonetici_penceresi).pack(
+            side=tk.RIGHT, padx=(0, 6)
+        )
+
+        ttk.Button(ana_cerceve, text="Projeyi Oluştur", command=self.olustur_tiklandi).pack(
+            fill=tk.X, ipady=6, pady=(12, 0)
+        )
+
+    def dizin_sec(self):
+        secilen = filedialog.askdirectory(initialdir=self.dizin_var.get())
         if secilen:
-            dizin_var.set(secilen)
+            self.dizin_var.set(secilen)
 
-    ttk.Button(ana_cerceve, text="Gözat...", command=klasor_sec).grid(row=1, column=1)
+    def sablon_dosyasini_ac(self):
+        if not AYAR_DOSYASI.exists():
+            sablonlari_kaydet(self.iskeletler)
+        metin_editoru_ile_ac(AYAR_DOSYASI)
 
-    # 2. Proje Adı
-    ttk.Label(ana_cerceve, text="Yeni Proje Adı:").grid(row=2, column=0, sticky="w", pady=(12, 5))
-    proje_adi_var = tk.StringVar()
-    ttk.Entry(ana_cerceve, textvariable=proje_adi_var).grid(
-        row=3, column=0, columnspan=2, sticky="ew"
-    )
+    def sablon_yonetici_penceresi(self):
+        pencere = tk.Toplevel(self.root)
+        pencere.title("Şablon Ekle veya Düzenle")
+        pencere.geometry("500x460")
+        pencere.resizable(False, False)
+        pencere.grab_set()
 
-    # 3. Şablon Seçimi
-    ttk.Label(ana_cerceve, text="Proje Şablonu:").grid(row=4, column=0, sticky="w", pady=(12, 5))
-    sablon_var = tk.StringVar(value=list(sablonlar.keys())[0])
-    sablon_combo = ttk.Combobox(
-        ana_cerceve,
-        textvariable=sablon_var,
-        values=list(sablonlar.keys()),
-        state="readonly",
-    )
-    sablon_combo.grid(row=5, column=0, columnspan=2, sticky="ew")
+        cerceve = ttk.Frame(pencere, padding="16")
+        cerceve.pack(fill=tk.BOTH, expand=True)
 
-    # 4. Arayüz İçi Yeni Şablon Ekleme Penceresi
-    def yeni_sablon_penceresi():
-        ekle_pencere = tk.Toplevel(pencere)
-        ekle_pencere.title("Yeni Şablon Oluştur")
-        ekle_pencere.geometry("460x380")
-        ekle_pencere.resizable(False, False)
-        ekle_pencere.grab_set()
+        mevcut_ad = self.iskelet_var.get()
+        mevcut_veri = self.iskeletler.get(mevcut_ad, {"klasorler": [], "dosyalar": {}})
 
-        ic_cerceve = ttk.Frame(ekle_pencere, padding=15)
-        ic_cerceve.pack(fill="both", expand=True)
+        ttk.Label(cerceve, text="Şablon Adı (Yeni isim yazarsanız yeni şablon ekler):",
+                  font=("Segoe UI", 9, "bold")).pack(
+            anchor="w"
+        )
+        ad_var = tk.StringVar(value=mevcut_ad)
+        ttk.Entry(cerceve, textvariable=ad_var).pack(fill=tk.X, pady=(4, 10))
 
-        ttk.Label(ic_cerceve, text="Şablon Adı (Örn: Oyun Projesi):").pack(anchor="w")
-        yeni_ad_var = tk.StringVar()
-        ttk.Entry(ic_cerceve, textvariable=yeni_ad_var).pack(fill="x", pady=(4, 12))
+        ttk.Label(cerceve, text="Klasörler (Her satıra bir klasör yolu):", font=("Segoe UI", 9, "bold")).pack(
+            anchor="w")
+        klasor_text = tk.Text(cerceve, height=5, font=("Consolas", 9))
+        klasor_text.pack(fill=tk.X, pady=(4, 10))
+        klasor_text.insert("1.0", "\n".join(mevcut_veri.get("klasorler", [])))
 
         ttk.Label(
-            ic_cerceve,
-            text="Klasör ve Dosyalar (Her satıra bir tane, klasör sonuna / koyun):",
+            cerceve,
+            text="Dosyalar (Her satıra bir dosya yolu — içerik için JSON'ı açabilirsiniz):",
+            font=("Segoe UI", 9, "bold"),
         ).pack(anchor="w")
+        dosya_text = tk.Text(cerceve, height=6, font=("Consolas", 9))
+        dosya_text.pack(fill=tk.X, pady=(4, 12))
+        dosya_text.insert("1.0", "\n".join(mevcut_veri.get("dosyalar", {}).keys()))
 
-        icerik_metin = tk.Text(ic_cerceve, height=11, width=48)
-        icerik_metin.pack(fill="both", expand=True, pady=(4, 12))
-        icerik_metin.insert("1.0", "assets/\nsrc/main.py\ndocs/\nREADME.md")
-
-        def sablonu_kaydet_ve_kapat():
-            ad = yeni_ad_var.get().strip()
-            satirlar = [
-                s.strip()
-                for s in icerik_metin.get("1.0", "end").splitlines()
-                if s.strip()
-            ]
-            if not ad:
-                messagebox.showwarning("Eksik Bilgi", "Lütfen şablon adı girin.", parent=ekle_pencere)
-                return
-            if not satirlar:
-                messagebox.showwarning("Eksik Bilgi", "En az bir klasör veya dosya yazın.", parent=ekle_pencere)
+        def kaydet():
+            yeni_ad = ad_var.get().strip()
+            if not yeni_ad:
+                messagebox.showwarning("Uyarı", "Şablon adı boş bırakılamaz.", parent=pencere)
                 return
 
-            sablonlar[ad] = satirlar
-            sablonlari_kaydet(sablonlar)
-            sablon_combo["values"] = list(sablonlar.keys())
-            sablon_var.set(ad)
-            ekle_pencere.destroy()
-            messagebox.showinfo("Kaydedildi", f"'{ad}' şablonu eklendi ve seçildi.")
+            klasor_listesi = [k.strip().strip("/") for k in klasor_text.get("1.0", tk.END).splitlines() if k.strip()]
+            dosya_listesi = [d.strip() for d in dosya_text.get("1.0", tk.END).splitlines() if d.strip()]
 
-        buton_satiri = ttk.Frame(ic_cerceve)
-        buton_satiri.pack(fill="x")
-        ttk.Button(buton_satiri, text="Kaydet", command=sablonu_kaydet_ve_kapat).pack(side="right")
-        ttk.Button(buton_satiri, text="İptal", command=ekle_pencere.destroy).pack(side="right", padx=8)
+            eski_dosyalar = mevcut_veri.get("dosyalar", {}) if yeni_ad == mevcut_ad else {}
+            yeni_dosyalar = {}
+            for d in dosya_listesi:
+                yeni_dosyalar[d] = eski_dosyalar.get(d, "")
 
-    # 5. Ana İşlem Butonları
-    def olustur_tiklandi():
+            self.iskeletler[yeni_ad] = {
+                "klasorler": klasor_listesi,
+                "dosyalar": yeni_dosyalar,
+            }
+            sablonlari_kaydet(self.iskeletler)
+
+            self.secici["values"] = list(self.iskeletler.keys())
+            self.iskelet_var.set(yeni_ad)
+            self.onizleme_guncelle()
+            pencere.destroy()
+            messagebox.showinfo("Kaydedildi", f"'{yeni_ad}' şablonu kaydedildi.")
+
+        buton_frame = ttk.Frame(cerceve)
+        buton_frame.pack(fill=tk.X)
+        ttk.Button(buton_frame, text="Şablonu Kaydet", command=kaydet).pack(side=tk.RIGHT)
+        ttk.Button(buton_frame, text="İptal", command=pencere.destroy).pack(side=tk.RIGHT, padx=(0, 8))
+
+    def onizleme_guncelle(self, event=None):
+        secilen = self.iskeletler.get(self.iskelet_var.get(), {})
+        satirlar = ["📁 Klasörler:"] + [f"   └── {k}/" for k in secilen.get("klasorler", [])]
+        satirlar += ["📄 Dosyalar:"] + [f"   └── {d}" for d in secilen.get("dosyalar", {}).keys()]
+
+        self.onizleme_text.config(state="normal")
+        self.onizleme_text.delete("1.0", tk.END)
+        self.onizleme_text.insert("1.0", "\n".join(satirlar))
+        self.onizleme_text.config(state="disabled")
+
+    def olustur_tiklandi(self):
         try:
-            olusan_yol = iskelet_olustur(
-                dizin_var.get(),
-                proje_adi_var.get(),
-                sablon_var.get(),
-                sablonlar,
-            )
-            messagebox.showinfo("Başarılı", f"Proje oluşturuldu:\n{olusan_yol}")
-            klasoru_ac(olusan_yol)
-        except Exception as hata:
-            messagebox.showerror("Hata", str(hata))
-
-    alt_butonlar = ttk.Frame(ana_cerceve)
-    alt_butonlar.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(22, 0))
-
-    ttk.Button(alt_butonlar, text="+ Yeni Şablon Ekle", command=yeni_sablon_penceresi).pack(side="left")
-    ttk.Button(alt_butonlar, text="JSON Dosyasını Aç", command=json_dosyasini_duzenle).pack(side="left", padx=8)
-    ttk.Button(alt_butonlar, text="Projeyi Oluştur", command=olustur_tiklandi).pack(side="right")
-
-    ana_cerceve.columnconfigure(0, weight=1)
-    pencere.mainloop()
+            yol = proje_olustur(self.dizin_var.get(), self.proje_var.get(), self.iskelet_var.get(), self.iskeletler)
+            messagebox.showinfo("Başarılı", f"Proje iskeleti oluşturuldu:\n{yol}")
+            if self.ac_var.get():
+                klasoru_ac(yol)
+        except Exception as e:
+            messagebox.showerror("Hata", str(e))
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Proje klasör ve dosya iskeleti oluşturucu")
-    parser.add_argument("--ad", help="Oluşturulacak projenin adı")
-    parser.add_argument("--dizin", default=".", help="Projenin oluşturulacağı hedef klasör")
-    parser.add_argument("--sablon", default="Python Uygulama İskeleti", help="Kullanılacak şablon adı")
-    parser.add_argument("--listele", action="store_true", help="Mevcut şablonları listeler")
+# ==========================================
+# BAŞLATICI (CLI & GUI)
+# ==========================================
+if __name__ == "__main__":
+    iskeletler = sablonlari_yukle()
+
+    parser = argparse.ArgumentParser(description="Tek komutla tam proje iskeleti oluşturucu.")
+    parser.add_argument("-d", "--dizin", default=str(Path.home() / "Desktop"),
+                        help="Projelerin oluşturulacağı ana dizin")
+    parser.add_argument("-p", "--proje", help="Yeni projenin adı")
+    parser.add_argument("-t", "--tip", default=list(iskeletler.keys())[0], help="Kullanılacak proje şablonu adı")
 
     args = parser.parse_args()
-    sablonlar = sablonlari_yukle()
 
-    if args.listele:
-        for ad in sablonlar:
-            print(f"- {ad}")
-        return
-
-    if args.ad:
-        yol = iskelet_olustur(args.dizin, args.ad, args.sablon, sablonlar)
-        print(f"Proje oluşturuldu: {yol}")
+    if args.proje:
+        try:
+            sonuc = proje_olustur(args.dizin, args.proje, args.tip, iskeletler)
+            print(f"[BAŞARILI] Proje oluşturuldu: {sonuc}")
+        except Exception as e:
+            print(f"[HATA] {e}")
+            sys.exit(1)
     else:
-        arayuzu_baslat()
+        if platform.system() == "Windows":
+            try:
+                ctypes.windll.shcore.SetProcessDpiAwareness(1)
+            except Exception:
+                ctypes.windll.user32.SetProcessDPIAware()
 
-
-if __name__ == "__main__":
-    main()
+        root = tk.Tk()
+        app = ProjeOlusturucuGUI(root, iskeletler)
+        root.mainloop()
