@@ -1,4 +1,5 @@
 import argparse
+import ctypes
 import json
 import os
 import platform
@@ -103,11 +104,18 @@ def json_dosyasini_duzenle():
 
 
 def arayuzu_baslat():
+    # Windows yüksek çözünürlük (DPI) keskinlik ayarı
+    if platform.system() == "Windows":
+        try:
+            ctypes.windll.shcore.SetProcessDpiAwareness(1)
+        except Exception:
+            ctypes.windll.user32.SetProcessDPIAware()
+
     sablonlar = sablonlari_yukle()
 
     pencere = tk.Tk()
     pencere.title("Proje İskeleti Oluşturucu")
-    pencere.geometry("520x340")
+    pencere.geometry("540x360")
     pencere.resizable(False, False)
 
     ana_cerceve = ttk.Frame(pencere, padding=20)
@@ -148,7 +156,7 @@ def arayuzu_baslat():
     def yeni_sablon_penceresi():
         ekle_pencere = tk.Toplevel(pencere)
         ekle_pencere.title("Yeni Şablon Oluştur")
-        ekle_pencere.geometry("440x360")
+        ekle_pencere.geometry("460x380")
         ekle_pencere.resizable(False, False)
         ekle_pencere.grab_set()
 
@@ -166,9 +174,7 @@ def arayuzu_baslat():
 
         icerik_metin = tk.Text(ic_cerceve, height=11, width=48)
         icerik_metin.pack(fill="both", expand=True, pady=(4, 12))
-        icerik_metin.insert(
-            "1.0", "assets/\nsrc/main.py\ndocs/\nREADME.md"
-        )
+        icerik_metin.insert("1.0", "assets/\nsrc/main.py\ndocs/\nREADME.md")
 
         def sablonu_kaydet_ve_kapat():
             ad = yeni_ad_var.get().strip()
