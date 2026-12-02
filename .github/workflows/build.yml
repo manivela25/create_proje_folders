@@ -1,13 +1,45 @@
-- name: macOS İçin Python ve Tkinter Kur
-        if: runner.os == 'macOS'
-        run: |
-          brew install python-tk@3.12
-          /opt/homebrew/bin/pip3 install --break-system-packages pyinstaller
-          /opt/homebrew/bin/python3 -m PyInstaller --onefile --windowed --name "ProjeOlusturucu" proje_iskeleti.py
-          codesign --force --deep --sign - dist/ProjeOlusturucu.app
+name: Coklu Platform Paketleme
 
-      - name: Windows ve Linux İçin Kur ve Paketle
-        if: runner.os != 'macOS'
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Kodu İndir
+        uses: actions/checkout@v4
+
+      - name: Python Kur
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Linux İçin Tkinter Kur
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk
+
+      - name: PyInstaller Kur ve Paketle
         run: |
           pip install pyinstaller
           pyinstaller --onefile --windowed --name "ProjeOlusturucu" proje_iskeleti.py
+
+      - name: macOS Uygulamasını İmzala
+        if: runner.os == 'macOS'
+        run: |
+          if [ -d "dist/ProjeOlusturucu.app" ]; then
+            codesign --force --deep --sign - dist/ProjeOlusturucu.app
+          fi
+
+      - name: Çıktıları Yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjeOlusturucu-${{ runner.os }}
+          path: dist/*
